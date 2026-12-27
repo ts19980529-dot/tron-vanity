@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install a CPU OpenCL runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pocl-opencl-icd ocl-icd-opencl-dev age
+          pip install --break-system-packages ecdsa==0.19.2 pycryptodome==4.8.1 base58==2.2.0
+      - name: Install Rust
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy
+          rustup default 1.100.1
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo clippy --locked --all-targets --no-default-features -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked --release
+      - name: Test vectors are reproducible
+        run: python3 tests/generate_vectors.py | diff - tests/vectors.txt
+      - name: Four and five characters end to end
+        run: |
+          python3 tests/end_to_end.py target/release/tron-vanity 4 256 "$(command -v age)"
+          python3 tests/end_to_end.py target/release/tron-vanity 5 1024
