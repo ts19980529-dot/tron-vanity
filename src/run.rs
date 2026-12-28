@@ -23,6 +23,10 @@ impl Run {
         Ok(Self(length))
     }
 
+    /// Matches every address, to observe what reaches the final check.
+    #[cfg(test)]
+    pub(crate) const ANY: Self = Self(1);
+
     pub fn length(self) -> u32 {
         self.0
     }
