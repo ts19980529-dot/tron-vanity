@@ -508,6 +508,51 @@ mod tests {
         }
     }
 
+    /// Runs of seven and more are too rare to appear in a test, so compare every address that
+    /// passes the filter inside the real search loop with the exact condition.
+    #[test]
+    fn search_passes_on_exactly_the_possible_long_runs() {
+        const GROUPS: u64 = 8;
+        let public = ProjectivePoint::GENERATOR * Scalar::from(0x5eed_u64);
+        for portable in [true, false] {
+            let start =
+                |run| CpuSearcher::with_base(public, run, 1, [77, 88, 99, 11], portable).unwrap();
+            for (length, least) in [(7, 5000), (8, 60), (9, 0)] {
+                let run = Run::new(length).unwrap();
+                let mut searcher = start(run);
+                searcher.run = Run::ANY;
+                let mut kept: Vec<_> = searcher
+                    .run_batch(GROUPS)
+                    .unwrap()
+                    .into_iter()
+                    .map(|found| found.offset.to_hex())
+                    .collect();
+                kept.sort();
+
+                let m = u128::from(run.modulus());
+                let mut possible = Vec::new();
+                for lane in 0..LANES {
+                    let mut point = searcher.offset_at(lane, 0).apply(&public);
+                    for index in 0..GROUPS * STEP {
+                        let mut payload = address::payload(&address::hash20(&point));
+                        payload[21..].fill(0);
+                        let n = payload
+                            .iter()
+                            .fold(0, |r, byte| (r << 8 | u128::from(*byte)) % m);
+                        let digit_runs = (0..58).map(|c| c * u128::from(run.repunit()));
+                        if digit_runs.into_iter().any(|t| (t + m - n) % m < 1 << 32) {
+                            possible.push(searcher.offset_at(lane, index).to_hex());
+                        }
+                        point += ProjectivePoint::GENERATOR;
+                    }
+                }
+                possible.sort();
+                assert!(possible.len() >= least, "{length}: {}", possible.len());
+                assert_eq!(kept, possible, "run {length}, portable {portable}");
+            }
+        }
+    }
+
     fn value(limbs: &Limbs) -> BigUint {
         limbs
             .iter()
