@@ -32,11 +32,16 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo clippy --locked --all-targets --no-default-features -- -D warnings
+      - run: cargo clippy --locked --all-targets --no-default-features --features cpu -- -D warnings
       - run: cargo test --locked
       - run: cargo build --locked --release
       - name: Test vectors are reproducible
         run: python3 tests/generate_vectors.py | diff - tests/vectors.txt
       - name: Four and five characters end to end
         run: |
-          python3 tests/end_to_end.py target/release/tron-vanity 4 256 "$(command -v age)"
-          python3 tests/end_to_end.py target/release/tron-vanity 5 1024
+          python3 tests/end_to_end.py target/release/tron-vanity 4 "--inverse-multiple 256" "$(command -v age)"
+          python3 tests/end_to_end.py target/release/tron-vanity 5 "--inverse-multiple 1024"
+          python3 tests/end_to_end.py target/release/tron-vanity 4 --cpu
+          python3 tests/end_to_end.py target/release/tron-vanity 5 --cpu
+      - name: Which CPU search ran
+        run: grep -qw avx512ifma /proc/cpuinfo && echo "AVX-512 IFMA and portable" || echo "::warning::portable only, this runner has no AVX-512 IFMA"

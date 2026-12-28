@@ -26,7 +26,7 @@ enum Command {
         seed: PathBuf,
     },
     /// Search machine: find an offset from a public key only
-    #[cfg(feature = "gpu")]
+    #[cfg(any(feature = "cpu", feature = "gpu"))]
     Search(SearchArgs),
     /// Key machine: add the offset to the seed key and show the final private key once
     Combine {
@@ -44,7 +44,7 @@ enum Command {
     Devices,
 }
 
-#[cfg(feature = "gpu")]
+#[cfg(any(feature = "cpu", feature = "gpu"))]
 #[derive(clap::Args)]
 struct SearchArgs {
     /// Public key printed by `keygen`
@@ -53,10 +53,20 @@ struct SearchArgs {
     /// How many identical characters the address must end with (2 to 9)
     #[arg(long, default_value_t = 8)]
     run: u32,
+    /// Search on the CPU instead of an OpenCL device
+    #[cfg(all(feature = "cpu", feature = "gpu"))]
+    #[arg(long, conflicts_with_all = ["device", "inverse_multiple"])]
+    cpu: bool,
+    /// CPU threads; all of them by default
+    #[cfg(feature = "cpu")]
+    #[arg(long)]
+    threads: Option<usize>,
     /// Device number from `devices`
+    #[cfg(feature = "gpu")]
     #[arg(long, default_value_t = 0)]
     device: usize,
     /// Parallel points divided by 255; lower it if the device runs out of memory
+    #[cfg(feature = "gpu")]
     #[arg(long, default_value_t = 16384)]
     inverse_multiple: usize,
     /// Stop without a result after this many seconds, for example to measure speed
@@ -72,7 +82,7 @@ fn main() -> Result<()> {
             offset,
             address,
         } => combine(&seed, &offset, &address),
-        #[cfg(feature = "gpu")]
+        #[cfg(any(feature = "cpu", feature = "gpu"))]
         Command::Search(args) => search(&args),
         #[cfg(feature = "gpu")]
         Command::Devices => {
@@ -151,16 +161,49 @@ fn prompt(text: &str) -> Result<SecretString> {
     Ok(secret)
 }
 
+#[cfg(feature = "cpu")]
+fn cpu_engine(
+    args: &SearchArgs,
+    public: k256::ProjectivePoint,
+    run: tron_vanity::run::Run,
+) -> Result<Box<dyn tron_vanity::found::Engine>> {
+    let threads = match args.threads {
+        Some(threads) => threads,
+        None => std::thread::available_parallelism()?.get(),
+    };
+    let searcher = tron_vanity::cpu::CpuSearcher::new(public, run, threads)?;
+    if !searcher.is_accelerated() {
+        eprintln!("This CPU lacks AVX-512 IFMA; the slow portable search is used.");
+    }
+    Ok(Box::new(searcher))
+}
+
 #[cfg(feature = "gpu")]
+fn opencl_engine(
+    args: &SearchArgs,
+    public: k256::ProjectivePoint,
+    run: tron_vanity::run::Run,
+) -> Result<Box<dyn tron_vanity::found::Engine>> {
+    let multiple = args.inverse_multiple;
+    let searcher = tron_vanity::search::Searcher::new(args.device, public, run, multiple)?;
+    Ok(Box::new(searcher))
+}
+
+#[cfg(any(feature = "cpu", feature = "gpu"))]
 fn search(args: &SearchArgs) -> Result<()> {
     use std::time::{Duration, Instant};
     use tron_vanity::key::public_key_from_hex;
     use tron_vanity::run::Run;
-    use tron_vanity::search::Searcher;
 
     let run = Run::new(args.run)?;
     let public = public_key_from_hex(&args.public_key)?;
-    let mut searcher = Searcher::new(args.device, public, run, args.inverse_multiple)?;
+    #[cfg(all(feature = "cpu", feature = "gpu"))]
+    let engine = if args.cpu { cpu_engine } else { opencl_engine };
+    #[cfg(all(feature = "cpu", not(feature = "gpu")))]
+    let engine = cpu_engine;
+    #[cfg(all(feature = "gpu", not(feature = "cpu")))]
+    let engine = opencl_engine;
+    let mut searcher = engine(args, public, run)?;
     let limit = args.max_seconds.map(Duration::from_secs);
     let started = Instant::now();
     let mut reported = started;

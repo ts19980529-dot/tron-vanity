@@ -14,7 +14,7 @@ use opencl3::memory::{Buffer, CL_MEM_READ_ONLY, CL_MEM_READ_WRITE};
 use opencl3::program::Program;
 use opencl3::types::{CL_BLOCKING, cl_uint, cl_ulong};
 
-use crate::address;
+use crate::found::{Engine, Found};
 use crate::key::Offset;
 use crate::run::Run;
 
@@ -53,12 +53,6 @@ struct ScoreResult {
     found: cl_uint,
     found_id: cl_uint,
     hash: [u8; 20],
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Found {
-    pub address: String,
-    pub offset: Offset,
 }
 
 pub fn device_names() -> Result<Vec<String>> {
@@ -199,10 +193,6 @@ impl Searcher {
         self.points as u64
     }
 
-    pub fn attempts(&self) -> u64 {
-        self.rounds_done * self.points_per_round()
-    }
-
     /// The offset that work item `id` tests in `round`, counted from zero.
     ///
     /// Initialization leaves the point at `base + 1`, and each round adds one before hashing.
@@ -220,16 +210,6 @@ impl Searcher {
             *chunk = word.to_be_bytes();
         }
         Offset::from_bytes(&bytes).expect("below 2^241")
-    }
-
-    /// Runs a batch of about a quarter second and returns its matches.
-    pub fn step(&mut self) -> Result<Vec<Found>> {
-        let started = Instant::now();
-        let found = self.run_batch(self.batch)?;
-        if started.elapsed() < BATCH_TARGET && self.batch < MAX_BATCH {
-            self.batch *= 2;
-        }
-        Ok(found)
     }
 
     /// Runs `rounds` rounds. Every match is recomputed with an independent curve implementation.
@@ -270,7 +250,10 @@ impl Searcher {
         }
         let found = hits[1..=count]
             .iter()
-            .map(|[id, round]| self.verify(*id, self.rounds_done + u64::from(*round)))
+            .map(|[id, round]| {
+                let offset = self.offset_at(*id, self.rounds_done + u64::from(*round));
+                Found::confirm(self.run, &self.seed_public, offset)
+            })
             .collect();
         self.rounds_done += u64::from(rounds);
         found
@@ -285,15 +268,20 @@ impl Searcher {
         unsafe { kernel.enqueue_nd_range(&self.queue) }.map_err(cl("kernel launch"))?;
         Ok(())
     }
+}
 
-    fn verify(&self, id: u32, round: u64) -> Result<Found> {
-        let offset = self.offset_at(id, round);
-        let address = address::encode(&address::hash20(&offset.apply(&self.seed_public)));
-        ensure!(
-            self.run.matches(&address),
-            "the device reported a match that does not verify; do not trust this device or driver"
-        );
-        Ok(Found { address, offset })
+impl Engine for Searcher {
+    fn step(&mut self) -> Result<Vec<Found>> {
+        let started = Instant::now();
+        let found = self.run_batch(self.batch)?;
+        if started.elapsed() < BATCH_TARGET && self.batch < MAX_BATCH {
+            self.batch *= 2;
+        }
+        Ok(found)
+    }
+
+    fn attempts(&self) -> u64 {
+        self.rounds_done * self.points_per_round()
     }
 }
 

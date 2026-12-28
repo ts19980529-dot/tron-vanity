@@ -5,6 +5,10 @@
 //! to the seed key, back on the key machine, gives the private key of that address.
 
 pub mod address;
+#[cfg(feature = "cpu")]
+pub mod cpu;
+#[cfg(any(feature = "cpu", feature = "gpu"))]
+pub mod found;
 pub mod key;
 pub mod run;
 #[cfg(feature = "gpu")]
