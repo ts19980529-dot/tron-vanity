@@ -2,15 +2,18 @@
 name = "tron-vanity"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.88"
+rust-version = "1.89"
 description = "Split-key TRON vanity address generator"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/ts19980529-dot/tron-vanity"
 publish = false
 
 [features]
-default = ["gpu"]
-# OpenCL search. Disable on the key machine: keygen and combine do not need it.
+# Disable both searches on the key machine: keygen and combine do not need them.
+default = ["cpu", "gpu"]
+# CPU search, fast with AVX-512 IFMA. Needs no libraries.
+cpu = []
+# OpenCL search.
 gpu = ["dep:opencl3"]
 
 [dependencies]
@@ -31,6 +34,13 @@ zeroize = "1"
 lto = "thin"
 overflow-checks = true
 
-# Exact-hit tests derive every address on the host; unoptimized curve math is too slow for that.
+# Tests check every address on the host, and the vector code only fits a thread's stack when
+# optimized. Overflow checks and debug assertions stay on.
+[profile.dev]
+opt-level = 2
+
 [profile.dev.package."*"]
 opt-level = 3
+
+[dev-dependencies]
+num-bigint = "0.5.1"

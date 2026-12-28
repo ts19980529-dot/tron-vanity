@@ -1,7 +1,7 @@
-"""Runs keygen, search and combine in real pseudo-terminals. Usage: end_to_end.py BINARY RUN MULTIPLE"""
-import os, pty, re, stat, subprocess, sys, tempfile
+"""Runs keygen, search and combine in real pseudo-terminals. Usage: end_to_end.py BINARY RUN "SEARCH OPTIONS" [AGE]"""
+import os, pty, re, stat, subprocess, sys, tempfile, time
 
-binary, run, multiple = os.path.abspath(sys.argv[1]), sys.argv[2], sys.argv[3]
+binary, run, options = os.path.abspath(sys.argv[1]), sys.argv[2], sys.argv[3].split()
 PASSPHRASE = "end to end test only"
 
 
@@ -21,6 +21,8 @@ def terminal(args, answers, cwd):
             break
         shown += chunk
         if answers and shown.decode(errors="replace").count(answers[0][0]) >= 1:
+            # rpassword prints the prompt just before it turns echo off; no person types that fast.
+            time.sleep(0.2)
             os.write(fd, answers.pop(0)[1].encode() + b"\n")
     _, status = os.waitpid(pid, 0)
     return os.waitstatus_to_exitcode(status), shown.decode(errors="replace")
@@ -39,7 +41,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert code != 0, "keygen must not overwrite a seed"
 
     result = subprocess.run(
-        [binary, "search", "--public-key", public, "--run", run, "--inverse-multiple", multiple],
+        [binary, "search", "--public-key", public, "--run", run, *options],
         capture_output=True, text=True,
     )
     assert result.returncode == 0, result.stderr

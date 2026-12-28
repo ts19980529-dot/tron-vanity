@@ -23,6 +23,10 @@ impl Run {
         Ok(Self(length))
     }
 
+    /// Matches every address, to observe what reaches the final check.
+    #[cfg(all(test, feature = "cpu"))]
+    pub(crate) const ANY: Self = Self(1);
+
     pub fn length(self) -> u32 {
         self.0
     }
@@ -39,6 +43,16 @@ impl Run {
     /// One address in this many matches on average.
     pub fn expected_attempts(self) -> u64 {
         58u64.pow(self.0 - 1)
+    }
+
+    /// Applies the modular rule to a payload with its checksum.
+    pub fn matches_payload(self, payload: &[u8; 25]) -> bool {
+        let modulus = u128::from(self.modulus());
+        let remainder = payload.chunks(8).fold(0u128, |r, chunk| {
+            let value = chunk.iter().fold(0u128, |v, b| v << 8 | u128::from(*b));
+            (r << (8 * chunk.len()) | value) % modulus
+        });
+        remainder % u128::from(self.repunit()) == 0
     }
 
     /// Checks an encoded address directly, independently of the modular shortcut.
