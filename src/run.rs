@@ -24,7 +24,7 @@ impl Run {
     }
 
     /// Matches every address, to observe what reaches the final check.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "cpu"))]
     pub(crate) const ANY: Self = Self(1);
 
     pub fn length(self) -> u32 {
