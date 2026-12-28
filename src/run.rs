@@ -41,6 +41,16 @@ impl Run {
         58u64.pow(self.0 - 1)
     }
 
+    /// Applies the modular rule to a payload with its checksum.
+    pub fn matches_payload(self, payload: &[u8; 25]) -> bool {
+        let modulus = u128::from(self.modulus());
+        let remainder = payload.chunks(8).fold(0u128, |r, chunk| {
+            let value = chunk.iter().fold(0u128, |v, b| v << 8 | u128::from(*b));
+            (r << (8 * chunk.len()) | value) % modulus
+        });
+        remainder % u128::from(self.repunit()) == 0
+    }
+
     /// Checks an encoded address directly, independently of the modular shortcut.
     pub fn matches(self, address: &str) -> bool {
         let bytes = address.as_bytes();

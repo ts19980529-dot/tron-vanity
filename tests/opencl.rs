@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use k256::elliptic_curve::group::GroupEncoding;
 use k256::{AffinePoint, ProjectivePoint};
 use tron_vanity::address::{encode, hash20};
+use tron_vanity::found::Engine;
 use tron_vanity::key::SecretKey;
 use tron_vanity::run::Run;
 use tron_vanity::search::Searcher;

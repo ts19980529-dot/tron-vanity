@@ -1,7 +1,7 @@
-"""Runs keygen, search and combine in real pseudo-terminals. Usage: end_to_end.py BINARY RUN MULTIPLE"""
+"""Runs keygen, search and combine in real pseudo-terminals. Usage: end_to_end.py BINARY RUN "SEARCH OPTIONS" [AGE]"""
 import os, pty, re, stat, subprocess, sys, tempfile
 
-binary, run, multiple = os.path.abspath(sys.argv[1]), sys.argv[2], sys.argv[3]
+binary, run, options = os.path.abspath(sys.argv[1]), sys.argv[2], sys.argv[3].split()
 PASSPHRASE = "end to end test only"
 
 
@@ -39,7 +39,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert code != 0, "keygen must not overwrite a seed"
 
     result = subprocess.run(
-        [binary, "search", "--public-key", public, "--run", run, "--inverse-multiple", multiple],
+        [binary, "search", "--public-key", public, "--run", run, *options],
         capture_output=True, text=True,
     )
     assert result.returncode == 0, result.stderr
